@@ -1,98 +1,249 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  SafeAreaView,
+  View,
+  Text,
+  TextInput,
+  Button,
+  ScrollView,
+  StyleSheet,
+  Image,
+} from 'react-native';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+type Cell = {
+  row: number;
+  col: number;
+  isBomb: boolean;
+  adjacent: number;
+  id: string;
+};
+
+type Board = Cell[][];
+
+const NEIGHBOR_OFFSETS: [number, number][] = [
+  [-1, -1],
+  [-1, 0],
+  [-1, 1],
+  [0, -1],
+  [0, 1],
+  [1, -1],
+  [1, 0],
+  [1, 1],
+];
+
+const bombImage = require('../../assets/bomb.png');
+
+function generateBoard(rows: number, cols: number, bombCount: number): Board {
+  const safeRows = Math.max(1, rows);
+  const safeCols = Math.max(1, cols);
+  const totalCells = safeRows * safeCols;
+
+  const safeBombCount = Math.min(Math.max(0, bombCount), totalCells);
+
+  const board: Board = [];
+  for (let r = 0; r < safeRows; r++) {
+    const row: Cell[] = [];
+    for (let c = 0; c < safeCols; c++) {
+      row.push({
+        row: r,
+        col: c,
+        isBomb: false,
+        adjacent: 0,
+        id: `${r}-${c}`,
+      });
+    }
+    board.push(row);
+  }
+
+  let placed = 0;
+  while (placed < safeBombCount) {
+    const index = Math.floor(Math.random() * totalCells);
+    const r = Math.floor(index / safeCols);
+    const c = index % safeCols;
+
+    if (!board[r][c].isBomb) {
+      board[r][c].isBomb = true;
+      placed++;
+    }
+  }
+
+  for (let r = 0; r < safeRows; r++) {
+    for (let c = 0; c < safeCols; c++) {
+      const cell = board[r][c];
+      if (cell.isBomb) continue;
+
+      let count = 0;
+      for (const [dr, dc] of NEIGHBOR_OFFSETS) {
+        const nr = r + dr;
+        const nc = c + dc;
+        const inBounds =
+          nr >= 0 && nr < safeRows && nc >= 0 && nc < safeCols;
+        if (inBounds && board[nr][nc].isBomb) {
+          count++;
+        }
+      }
+      cell.adjacent = count;
+    }
+  }
+
+  return board;
+}
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const [rowsInput, setRowsInput] = useState('8');
+  const [colsInput, setColsInput] = useState('8');
+  const [bombsInput, setBombsInput] = useState('10');
+  const [board, setBoard] = useState<Board>([]);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  function handleGenerateBoard() {
+    const r = parseInt(rowsInput, 10);
+    const c = parseInt(colsInput, 10);
+    const b = parseInt(bombsInput, 10);
+
+    const safeRows = !Number.isNaN(r) && r > 0 ? r : 8;
+    const safeCols = !Number.isNaN(c) && c > 0 ? c : 8;
+    const safeBombs = !Number.isNaN(b) && b >= 0 ? b : 10;
+
+    const newBoard = generateBoard(safeRows, safeCols, safeBombs);
+    setBoard(newBoard);
+  }
+
+  useEffect(() => {
+    handleGenerateBoard();
+  }, []);
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <Text style={styles.title}>Simple Minesweeper Board</Text>
+
+      <View style={styles.controlsRow}>
+        <View style={styles.controlGroup}>
+          <Text>Rows</Text>
+          <TextInput
+            style={styles.input}
+            value={rowsInput}
+            onChangeText={setRowsInput}
+            keyboardType="numeric"
+          />
+        </View>
+
+        <View style={styles.controlGroup}>
+          <Text>Cols</Text>
+          <TextInput
+            style={styles.input}
+            value={colsInput}
+            onChangeText={setColsInput}
+            keyboardType="numeric"
+          />
+        </View>
+
+        <View style={styles.controlGroup}>
+          <Text>Bombs</Text>
+          <TextInput
+            style={styles.input}
+            value={bombsInput}
+            onChangeText={setBombsInput}
+            keyboardType="numeric"
+          />
+        </View>
+      </View>
+
+      <Button title="Generate Board" onPress={handleGenerateBoard} />
+
+      <Text style={styles.infoText}>
+        Tap "Generate Board" to randomize bombs and numbers.
+      </Text>
+
+      <ScrollView contentContainerStyle={styles.boardContainer}>
+        {board.map((row, rowIndex) => (
+          <View key={`row-${rowIndex}`} style={styles.row}>
+            {row.map((cell) => (
+              <View
+                key={cell.id}
+                style={[styles.cell, cell.isBomb && styles.bombCell]}
+              >
+                {cell.isBomb ? (
+                  <Image
+                    source={bombImage}
+                    style={styles.bombIcon}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <Text style={styles.cellText}>
+                    {cell.adjacent > 0 ? cell.adjacent : ''}
+                  </Text>
+                )}
+              </View>
+            ))}
+          </View>
+        ))}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
+const CELL_SIZE = 30;
+
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    flex: 1,
+    padding: 16,
+    backgroundColor: '#fafafa',
   },
-  stepContainer: {
-    gap: 8,
+  title: {
+    fontSize: 20,
+    fontWeight: '600',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     marginBottom: 8,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  controlGroup: {
+    flex: 1,
+    marginHorizontal: 4,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#888',
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    marginTop: 2,
+    height: 32,
+  },
+  infoText: {
+    marginTop: 8,
+    marginBottom: 8,
+    textAlign: 'center',
+    color: '#555',
+  },
+  boardContainer: {
+    marginTop: 8,
+    alignItems: 'center',
+  },
+  row: {
+    flexDirection: 'row',
+  },
+  cell: {
+    width: CELL_SIZE,
+    height: CELL_SIZE,
+    borderWidth: 1,
+    borderColor: '#999',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#e0e0e0',
+  },
+  bombCell: {
+    backgroundColor: 'hsl(0, 0%, 98%)', 
+  },
+  cellText: {
+    fontWeight: '600',
+  },
+  bombIcon: {
+    width: 22,
+    height: 22,
   },
 });
